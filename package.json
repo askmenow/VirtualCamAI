@@ -1,0 +1,19 @@
+{
+  "name": "virtualcamai",
+  "version": "1.0.0",
+  "description": "Local AI virtual character video client",
+  "license": "ISC",
+  "author": "",
+  "main": "src/electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --trace-warnings"
+  },
+  "dependencies": {
+    "electron": "^28.0.0",
+    "ws": "^8.18.0"
+  },
+  "allowScripts": {
+    "electron": true
+  }
+}

@@ -1,0 +1,21 @@
+# VirtualCam AI — Python 依赖
+# Python 3.12
+#
+# 基础依赖（音频采集、Softcam 桥接、基础变声）
+numpy==2.5.5
+sounddevice==0.5.6
+scipy==1.18.1
+soundfile==0.14.0
+opencv-python==5.1.0.95
+
+# RVC AI 变声依赖（可选）
+# torch / torchaudio 需使用 CUDA 12.1 专用索引安装：
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+torch==2.5.1+cu121
+torchaudio==2.5.1+cu121
+praat-parselmouth==0.4.7
+pyworld==0.3.5
+safetensors==0.8.0
+
+# 测试依赖
+pytest==9.2.0

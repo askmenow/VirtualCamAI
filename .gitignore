@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.venv-rvc/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.pnpm-store/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+.env.local
+.env.*.local
+config.json
+# RVC model files and safetensors cache
+resources/rvc/models/*.pth
+resources/rvc/models/*.pt
+resources/rvc/models/*.safetensors
+
+# Build outputs
+out/
+*.exe
+*.dll
+*.pyd
+*.dylib
+*.so.*
+
+# Claude
+.claude/projects/
+
+# Tests
+test-results/
+coverage/
+
+# Temporary
+tmp/
+temp/
+*.tmp
+
+# Vendored reference copy of the official Vidu S API repo (not part of this project)
+vidu-s-api-main/
+
+# Superpowers session files
+.superpowers/
+claude.md 

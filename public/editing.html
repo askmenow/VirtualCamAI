@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VirtualCam AI</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-demo="editing">
+
+<div class="app-layout">
+
+  <!-- App Header -->
+  <header class="app-header">
+    <span class="app-brand">VirtualCam AI</span>
+    <nav class="tab-bar" role="tablist">
+      <button class="tab active" data-tab="editing" role="tab" aria-selected="true">实时编辑</button>
+      <button class="tab" data-tab="session" role="tab" aria-selected="false">会话信息</button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false">设置</button>
+    </nav>
+    <div class="header-status">
+      <span class="status-pill" id="apiKeyState" data-i18n="checking">检查配置</span>
+      <span id="hostLabel"></span>
+      <span class="status-pill" id="sessionState" data-i18n="idle">未连接</span>
+    </div>
+  </header>
+
+  <!-- Tab: 实时编辑 -->
+  <div id="tab-editing" class="tab-panel active" role="tabpanel">
+    <div class="editing-layout">
+
+      <p id="notice" role="status" class="notice" hidden></p>
+
+      <!-- 视频区（上） -->
+      <div class="video-row panel">
+        <div class="media-grid">
+          <figure class="media-tile">
+            <video id="localVideo" autoplay playsinline muted></video>
+            <figcaption data-i18n="localPreview">本地预览</figcaption>
+          </figure>
+          <figure class="media-tile">
+            <video id="remoteVideo" autoplay playsinline controls muted></video>
+            <figcaption data-i18n="editedResult">编辑结果</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- 控制区（下） -->
+      <div class="control-row">
+
+        <!-- 创建会话 -->
+        <form class="panel form-panel" id="createForm">
+          <div class="form-head">
+            <h2 data-i18n="createSession">创建会话</h2>
+            <div class="form-head-actions">
+              <button class="primary" id="startButton" type="submit" disabled data-i18n="start">创建并连接</button>
+              <button class="danger" id="hangupButton" type="button" disabled data-i18n="hangup">挂断</button>
+              <button type="button" id="bypassBtn" class="bypass-btn" title="不经过 Vidu，本地摄像头直接输出到虚拟摄像头（模拟延迟）">🔄 旁路测试</button>
+            </div>
+          </div>
+          <fieldset id="createFields">
+            <label class="inline-label">
+              <span data-i18n="editingType">编辑场景</span>
+              <select name="editing_type">
+                <option value="style_transfer"           data-i18n="styleTransfer">风格迁移</option>
+                <option value="virtual_tryon"            data-i18n="virtualTryon">虚拟试穿</option>
+                <option value="subject_replacement"      data-i18n="subjectReplacement">主体替换</option>
+                <option value="background_replacement"   data-i18n="backgroundReplacement">背景替换</option>
+              </select>
+            </label>
+            <div class="gallery-row">
+              <div class="gallery-col">
+                <div id="imageGallery" class="image-gallery"><span class="gallery-empty">加载中...</span></div>
+                <input id="imageFile" type="file" accept="image/*" hidden>
+              </div>
+              <div class="gallery-preview-wrap">
+                <img id="imagePreview" class="gallery-preview" alt="Selected" hidden>
+                <span class="gallery-preview-hint" id="imagePreviewHint">点击左侧图片选择参考图</span>
+              </div>
+            </div>
+          </fieldset>
+        </form>
+
+        <!-- 更换参考图 / 场景 -->
+        <form id="interactionForm" class="panel form-panel">
+          <div class="form-head">
+            <h2 data-i18n="switchTitle">更换参考图 / 场景</h2>
+            <div class="form-head-actions">
+              <button class="primary" type="submit" data-i18n="applyEdit">应用更改</button>
+            </div>
+          </div>
+          <fieldset id="interactionFields" disabled>
+            <label class="inline-label">
+              <span data-i18n="editingType">编辑场景</span>
+              <select id="switchEditingType">
+                <option value="style_transfer"           data-i18n="styleTransfer">风格迁移</option>
+                <option value="virtual_tryon"            data-i18n="virtualTryon">虚拟试穿</option>
+                <option value="subject_replacement"      data-i18n="subjectReplacement">主体替换</option>
+                <option value="background_replacement"   data-i18n="backgroundReplacement">背景替换</option>
+              </select>
+            </label>
+            <div class="gallery-row">
+              <div class="gallery-col">
+                <div id="switchImageGallery" class="image-gallery"><span class="gallery-empty">加载中...</span></div>
+                <input id="switchImageFile" type="file" accept="image/*" hidden>
+              </div>
+              <div class="gallery-preview-wrap">
+                <img id="switchImagePreview" class="gallery-preview" alt="Selected" hidden>
+                <span class="gallery-preview-hint">可选：点击选择新参考图</span>
+              </div>
+            </div>
+            <p class="hint" data-i18n="switchHint">切换成功没有回执，画面将在几秒后变化。</p>
+          </fieldset>
+        </form>
+
+      </div><!-- .control-row -->
+    </div><!-- .editing-layout -->
+
+    <!-- 延迟测量遮罩 -->
+    <div id="measureOverlay" class="measure-overlay" hidden>
+      <div class="measure-box">
+        <h3>视频延迟测量</h3>
+        <p class="measure-hint">连接会话后，对着摄像头做明显的挥手动作，程序会自动检测本地与远端视频的运动峰值差来估算延迟。</p>
+        <p id="measureStatus" class="measure-status"></p>
+        <p id="measureResult" class="measure-result"></p>
+        <div class="measure-actions">
+          <button id="applyDelayBtn" class="primary" hidden>应用到音频延迟</button>
+          <button id="closeMeasureBtn" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div><!-- #tab-editing -->
+
+  <!-- Tab: 会话信息 -->
+  <div id="tab-session" class="tab-panel" role="tabpanel" hidden>
+    <div class="session-info-layout">
+      <div class="session-info-actions">
+        <button id="clearLog" type="button" class="setting-btn" data-i18n="clearLog">清空日志</button>
+      </div>
+      <div class="session-info-grid">
+        <div class="settings-card session-json-card">
+          <h3 data-i18n="sessionDetails">会话 / RTC 信息</h3>
+          <pre id="sessionOutput">{}</pre>
+        </div>
+        <div class="settings-card session-log-card">
+          <h3 data-i18n="eventLog">事件日志</h3>
+          <ul id="eventLog" class="event-log" aria-live="polite"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: 设置 -->
+  <div id="tab-settings" class="tab-panel" role="tabpanel" hidden>
+    <div class="settings-layout">
+
+      <!-- ── 视频 ── -->
+      <div class="settings-section-label">📹 视频</div>
+
+      <div class="settings-card">
+        <h3>输入摄像头</h3>
+        <div class="setting-row">
+          <label>设备</label>
+          <select id="vcam-camera-select" class="setting-select">
+            <option value="">-- 自动（默认）--</option>
+          </select>
+        </div>
+        <p class="setting-hint">选择摄像头作为实时编辑的输入源。包含已注册的 Softcam 虚拟摄像头。</p>
+      </div>
+
+      <div class="settings-card">
+        <h3>Softcam 虚拟摄像头</h3>
+        <div id="vcam-status" class="status-line">检查中...</div>
+        <div class="setting-row">
+          <label>x64 DLL</label>
+          <span id="vcam-x64-status" class="status-tag">-</span>
+          <button id="vcam-x64-btn" class="setting-btn" disabled>-</button>
+        </div>
+        <div class="setting-row">
+          <label>x86 DLL</label>
+          <span id="vcam-x32-status" class="status-tag">-</span>
+          <button id="vcam-x32-btn" class="setting-btn" disabled>-</button>
+        </div>
+        <p class="setting-hint">注册需要管理员权限。x64 适用于 64 位应用；x86 适用于部分 32 位应用（如旧版微信）。</p>
+      </div>
+
+      <!-- ── 音频 ── -->
+      <div class="settings-section-label">🔊 音频</div>
+
+      <div class="settings-card">
+        <h3>🎤 变声</h3>
+        <div class="setting-row">
+          <label>模式</label>
+          <select id="voice-mode" class="setting-select">
+            <option value="bypass">关闭（直通）</option>
+            <option value="pitch">音调调整（CPU）</option>
+            <option value="rvc">RVC 模型变声（GPU）</option>
+          </select>
+        </div>
+
+        <!-- 音调调整 -->
+        <div id="voice-pitch-panel">
+          <div class="setting-row">
+            <label>音调</label>
+            <input id="voice-pitch" type="range" min="-12" max="12" step="1" value="0" class="setting-slider">
+            <span id="voice-pitch-label" class="setting-value">0 半音</span>
+          </div>
+        </div>
+
+        <!-- RVC 模型 -->
+        <div id="voice-rvc-panel" hidden>
+          <div id="rvc-dep-status" class="status-line">检查依赖...</div>
+          <div class="setting-row">
+            <label>模型</label>
+            <select id="rvc-model-select" class="setting-select">
+              <option value="">-- 选择模型 --</option>
+            </select>
+            <button id="rvc-model-refresh" class="setting-btn" style="min-width:unset;padding:0 8px">↺</button>
+          </div>
+          <div class="setting-actions">
+            <button id="rvc-start-btn" class="setting-btn setting-btn-primary" disabled>启动 RVC 服务</button>
+          </div>
+          <p class="setting-hint">模型文件（.pth）放入 resources/rvc/models/ 目录。<br>
+          首次使用需安装依赖，见该目录 README.md。</p>
+        </div>
+
+        <div class="setting-row" style="margin-top:8px">
+          <label>处理延迟</label>
+          <span id="voice-latency" class="setting-value">-- ms</span>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <h3>VB-CABLE 虚拟声卡</h3>        <div id="vbcable-status" class="status-line">检查中...</div>
+        <button id="vbcable-install-btn" class="setting-btn" disabled>安装 VB-CABLE</button>
+        <p class="setting-hint">安装后聊天软件选 CABLE Output 作为麦克风。可能需要重启电脑。</p>
+      </div>
+
+      <div class="settings-card">
+        <h3>音频转发</h3>
+        <div class="setting-row">
+          <label>麦克风</label>
+          <select id="audio-input-select" class="setting-select">
+            <option value="">-- 选择麦克风 --</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>输出设备</label>
+          <select id="audio-output-select" class="setting-select">
+            <option value="">-- 选择输出 --</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>延迟</label>
+          <input id="audio-delay" type="range" min="0" max="3000" step="100" value="500" class="setting-slider">
+          <span id="audio-delay-label" class="setting-value">500ms</span>
+        </div>
+        <div class="setting-row">
+          <label>电平</label>
+          <div class="level-bar"><div id="audio-level-fill" class="level-fill"></div></div>
+          <span id="audio-level-db" class="setting-value">--</span>
+        </div>
+        <div class="setting-actions">
+          <button id="audio-mute-btn" class="setting-btn" disabled>🔇 静音</button>
+          <button id="audio-start-btn" class="setting-btn setting-btn-primary" disabled>▶ 开始</button>
+          <button id="measureDelayBtn" type="button" class="setting-btn" disabled title="需要先创建会话">📏 测量视频延迟</button>
+        </div>
+      </div>
+
+      <!-- ── 应用 ── -->
+      <div class="settings-section-label">⚙️ 应用</div>
+
+      <div class="settings-card">
+        <h3>API 配置</h3>
+        <div class="setting-row">
+          <label>API Key</label>
+          <div class="api-key-wrap">
+            <input id="cfg-api-key" type="password" class="setting-input" placeholder="vda_..." autocomplete="off">
+            <button id="cfg-api-key-toggle" type="button" class="setting-btn api-eye-btn" title="显示/隐藏">👁</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label>服务区域</label>
+          <select id="cfg-vidu-host" class="setting-select">
+            <option value="api.vidu.cn">中国区（api.vidu.cn）</option>
+            <option value="api.vidu.com">海外区（api.vidu.com）</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>默认场景</label>
+          <select id="cfg-editing-type" class="setting-select">
+            <option value="style_transfer">风格迁移</option>
+            <option value="virtual_tryon">虚拟试穿</option>
+            <option value="subject_replacement">主体替换</option>
+            <option value="background_replacement">背景替换</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>输出分辨率</label>
+          <select id="cfg-resolution" class="setting-select">
+            <option value="540p" selected>540p（默认）</option>
+            <option value="720p">720p</option>
+            <option value="1080p">1080p</option>
+          </select>
+        </div>
+        <div class="setting-actions">
+          <span id="cfg-save-msg" class="cfg-save-msg"></span>
+          <button id="cfg-save-btn" class="setting-btn setting-btn-primary">保存配置</button>
+        </div>
+        <p class="setting-hint">保存后自动重启 Vidu 服务（约 1 秒）。API Key 存储于本地，不上传。</p>
+      </div>
+
+      <div class="settings-card">
+        <h3>界面语言</h3>
+        <div class="setting-row">
+          <label>语言</label>
+          <select id="language" class="setting-select" aria-label="Language">
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script src="/i18n.js" type="module"></script>
+<script src="https://g.alicdn.com/apsara-media-box/imp-web-rtc/7.1.9/aliyun-rtc-sdk.js"></script>
+<script src="/app.js" type="module"></script>
+<script src="/vcam-settings.js" type="module"></script>
+</body>
+</html>
