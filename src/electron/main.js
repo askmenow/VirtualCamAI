@@ -130,7 +130,7 @@ function startPythonBridge() {
     });
 
     pythonProcess.stderr.on('data', (data) => {
-        console.log('[Python stderr]', data.toString().trim());
+        console.log('[Python log]', data.toString().trim());
     });
 
     pythonProcess.on('close', (code) => {
@@ -164,11 +164,44 @@ function startAudioBridge() {
         stdio: ['pipe', 'pipe', 'pipe']
     });
 
+    let audioStdoutBuf = '';
     audioProcess.stdout.on('data', (data) => {
-        const lines = data.toString().trim().split('\n');
+        audioStdoutBuf += data.toString();
+        const lines = audioStdoutBuf.split('\n');
+        audioStdoutBuf = lines.pop();   // keep partial line for next chunk
         lines.forEach(line => {
+            line = line.trim();
+            if (!line) return;
             try {
                 const msg = JSON.parse(line);
+                // Internal RVC inference request from audio_service — route to rvc service,
+                // do not forward to renderer.
+                if (msg.event === 'rvc_infer') {
+                    if (rvcProcess && rvcProcess.stdin.writable) {
+                        rvcProcess.stdin.write(JSON.stringify({
+                            cmd: 'infer', id: msg.id, data: msg.data, src_sr: msg.src_sr,
+                        }) + '\n');
+                    } else {
+                        sendToAudio({ cmd: 'rvc_result', id: msg.id, status: 'error' });
+                    }
+                    return;
+                }
+                if (msg.event === 'rvc_set_pitch') {
+                    if (rvcProcess && rvcProcess.stdin.writable) {
+                        rvcProcess.stdin.write(JSON.stringify({
+                            cmd: 'set_pitch', semitones: msg.semitones,
+                        }) + '\n');
+                    }
+                    return;
+                }
+                if (msg.event === 'rvc_set_rms_mix') {
+                    if (rvcProcess && rvcProcess.stdin.writable) {
+                        rvcProcess.stdin.write(JSON.stringify({
+                            cmd: 'set_rms_mix_rate', rate: msg.rate,
+                        }) + '\n');
+                    }
+                    return;
+                }
                 console.log('[Audio]', msg);
                 if (mainWindow) {
                     mainWindow.webContents.send('audio-message', msg);
@@ -180,7 +213,7 @@ function startAudioBridge() {
     });
 
     audioProcess.stderr.on('data', (data) => {
-        console.log('[Audio stderr]', data.toString().trim());
+        console.log('[Audio log]', data.toString().trim());
     });
 
     audioProcess.on('close', (code) => {
@@ -234,31 +267,45 @@ ipcMain.handle('rvc:start', async () => {
     if (!rvcCheckDeps()) return { ok: false, msg: '.venv-rvc not ready. Install torch first.' };
 
     rvcProcess = spawn(RVC_PYTHON, [RVC_SCRIPT], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let rvcStdoutBuf = '';
     rvcProcess.stdout.on('data', data => {
-        data.toString().trim().split('\n').forEach(line => {
+        rvcStdoutBuf += data.toString();
+        const lines = rvcStdoutBuf.split('\n');
+        rvcStdoutBuf = lines.pop();   // keep partial line for next chunk
+        lines.forEach(line => {
+            line = line.trim();
+            if (!line) return;
             try {
                 const msg = JSON.parse(line);
+                // Response to an audio_service inference request — return via audio stdin
+                if (msg.id !== undefined) {
+                    sendToAudio({ cmd: 'rvc_result', id: msg.id, status: msg.status, data: msg.data });
+                    return;
+                }
                 console.log('[RVC]', msg);
                 if (mainWindow) mainWindow.webContents.send('rvc-message', msg);
             } catch { console.log('[RVC stdout]', line); }
         });
     });
-    rvcProcess.stderr.on('data', d => console.log('[RVC stderr]', d.toString().trim()));
+    rvcProcess.stderr.on('data', d => console.log('[RVC log]', d.toString().trim()));
     rvcProcess.on('close', code => {
         console.log('[Main] RVC exited:', code);
         rvcProcess = null;
+        sendToAudio({ cmd: 'set_rvc_available', available: false });
         if (mainWindow) mainWindow.webContents.send('rvc-message', { status: 'stopped' });
     });
+    sendToAudio({ cmd: 'set_rvc_available', available: true });
     return { ok: true };
 });
 
 ipcMain.handle('rvc:stop', async () => {
     if (rvcProcess) { rvcProcess.kill(); rvcProcess = null; }
+    sendToAudio({ cmd: 'set_rvc_available', available: false });
     return { ok: true };
 });
 
 ipcMain.handle('rvc:send', (event, data) => {
-    const ALLOWED_RVC_CMDS = new Set(['ping', 'check', 'load', 'unload', 'infer']);
+    const ALLOWED_RVC_CMDS = new Set(['ping', 'check', 'load', 'unload', 'infer', 'preview']);
     if (!data || !ALLOWED_RVC_CMDS.has(data.cmd)) return;
     if (rvcProcess && rvcProcess.stdin.writable) {
         rvcProcess.stdin.write(JSON.stringify(data) + '\n');
@@ -328,7 +375,7 @@ ipcMain.handle('python-send', (event, data) => {
 });
 
 const AUDIO_COMMANDS = new Set(['ping', 'list_devices', 'start', 'stop', 'set_delay', 'set_mute', 'get_level',
-    'set_voice_mode', 'set_pitch', 'get_voice_status']);
+    'set_voice_mode', 'set_pitch', 'set_rms_mix_rate', 'get_voice_status']);
 ipcMain.handle('audio-send', (event, data) => {
     if (!data || typeof data !== 'object' || !AUDIO_COMMANDS.has(data.cmd)) {
         console.warn('[Main] Invalid audio command:', data?.cmd);

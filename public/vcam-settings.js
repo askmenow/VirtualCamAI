@@ -393,7 +393,7 @@ async function initVoiceChanger() {
     if (mode === 'rvc') await refreshRvcStatus();
   });
 
-  // Pitch slider
+  // Pitch slider (used by both pitch mode and RVC mode)
   document.getElementById('voice-pitch')?.addEventListener('input', (e) => {
     const v = parseInt(e.target.value);
     const lbl = document.getElementById('voice-pitch-label');
@@ -401,8 +401,32 @@ async function initVoiceChanger() {
     window.electronAPI.sendToAudio({ cmd: 'set_pitch', semitones: v });
   });
 
+  // RVC loudness matching slider (rms_mix_rate)
+  document.getElementById('rvc-rms-mix')?.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    const lbl = document.getElementById('rvc-rms-mix-label');
+    if (lbl) lbl.textContent = v.toFixed(2);
+    window.electronAPI.sendToAudio({ cmd: 'set_rms_mix_rate', rate: v });
+  });
+
   // RVC model refresh
   document.getElementById('rvc-model-refresh')?.addEventListener('click', loadRvcModels);
+
+  // RVC preview (TTS → RVC → local playback)
+  document.getElementById('rvc-preview-btn')?.addEventListener('click', () => {
+    const btn = document.getElementById('rvc-preview-btn');
+    const st = document.getElementById('rvc-preview-status');
+    const startBtn = document.getElementById('rvc-start-btn');
+    const text = (document.getElementById('rvc-preview-text')?.value || '').trim();
+    if (!text) { if (st) st.textContent = '请输入试听文本'; return; }
+    if (!startBtn || startBtn.dataset.running !== 'true') {
+      if (st) { st.textContent = '请先启动 RVC 服务并加载模型'; st.className = 'status-line warn'; }
+      return;
+    }
+    if (st) { st.textContent = '⏳ 生成中...'; st.className = 'status-line'; }
+    if (btn) btn.disabled = true;
+    window.electronAPI.rvcSend({ cmd: 'preview', text });
+  });
 
   // RVC start/stop
   document.getElementById('rvc-start-btn')?.addEventListener('click', async () => {
@@ -436,7 +460,7 @@ async function initVoiceChanger() {
 function updateVoicePanels(mode) {
   const pitchPanel = document.getElementById('voice-pitch-panel');
   const rvcPanel   = document.getElementById('voice-rvc-panel');
-  if (pitchPanel) pitchPanel.hidden = mode !== 'pitch';
+  if (pitchPanel) pitchPanel.hidden = !(mode === 'pitch' || mode === 'rvc');
   if (rvcPanel)   rvcPanel.hidden   = mode !== 'rvc';
 }
 
@@ -460,11 +484,28 @@ function handleRvcMessage(msg) {
   } else if (msg.status === 'ok' && msg.model_path) {
     // Model loaded successfully
     if (st) { st.textContent = `✓ 模型已加载: ${msg.model_path.split(/[/\\]/).pop()}`; st.className = 'status-line ok'; }
+    const pvBtn = document.getElementById('rvc-preview-btn');
+    if (pvBtn) pvBtn.disabled = false;
     // Tell audio_service to use RVC mode
     window.electronAPI.sendToAudio({ cmd: 'set_voice_mode', mode: 'rvc' });
+  } else if (msg.status === 'preview_start') {
+    const pvSt = document.getElementById('rvc-preview-status');
+    if (pvSt) { pvSt.textContent = '⏳ 生成中...'; pvSt.className = 'status-line'; }
+  } else if (msg.status === 'preview_ok') {
+    const pvSt = document.getElementById('rvc-preview-status');
+    const pvBtn = document.getElementById('rvc-preview-btn');
+    if (pvSt) { pvSt.textContent = '✓ 已播放'; pvSt.className = 'status-line ok'; }
+    if (pvBtn) pvBtn.disabled = false;
+  } else if (msg.status === 'preview_error') {
+    const pvSt = document.getElementById('rvc-preview-status');
+    const pvBtn = document.getElementById('rvc-preview-btn');
+    if (pvSt) { pvSt.textContent = '✗ ' + msg.msg; pvSt.className = 'status-line err'; }
+    if (pvBtn) pvBtn.disabled = false;
   } else if (msg.status === 'stopped') {
     if (st) { st.textContent = '⚠ RVC 服务已停止'; st.className = 'status-line warn'; }
     if (btn) { btn.textContent = '启动 RVC 服务'; btn.disabled = false; btn.dataset.running = 'false'; }
+    const pvBtn = document.getElementById('rvc-preview-btn');
+    if (pvBtn) pvBtn.disabled = true;
   } else if (msg.status === 'pong') {
     if (st) { st.textContent = '✓ RVC 服务就绪'; st.className = 'status-line ok'; }
   } else if (msg.status === 'error') {

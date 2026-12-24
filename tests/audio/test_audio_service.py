@@ -186,3 +186,14 @@ def test_pitch_shift_active():
         assert resp['status'] == 'stopped'
 
     cleanup(proc)
+
+
+def test_voice_rms_mix_rate():
+    proc = start_service()
+    send_cmd(proc, {"cmd": "set_voice_mode", "mode": "rvc"})
+    resp = send_cmd(proc, {"cmd": "set_rms_mix_rate", "rate": 0.5})
+    assert resp['status'] == 'ok'
+    resp = send_cmd(proc, {"cmd": "get_voice_status"})
+    assert resp['status'] == 'ok'
+    assert resp['rms_mix_rate'] == 0.5
+    cleanup(proc)

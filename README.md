@@ -7,9 +7,9 @@ A local AI virtual-persona audio/video client for Windows. It takes your physica
 > This project started as a modification of the official [`node-quickstart`](https://github.com/shengshu-ai/vidu-s-api/tree/main/examples/node-quickstart) example from [shengshu-ai/vidu-s-api](https://github.com/shengshu-ai/vidu-s-api), extended into a full Electron desktop client with virtual camera/microphone output and optional RVC voice conversion.
 
 > **Platform:** Windows 10 / 11 x64
-> **Status:** Implemented, awaiting testing (Phase 4 — RVC code complete, untested)
+> **Status:** Phase 4 — RVC voice conversion implemented and working (basic real-time testing passed)
 
-🚧 **Early-stage project — contributions welcome!** Several features (full RVC voice synthesis, Vidu-related parameters, and more) are incomplete or missing. Issues, PRs, and ideas are all appreciated — see [Contributing](#contributing) below.
+🚧 **Early-stage project — contributions welcome!** Several features (RVC model preview, Vidu-related parameters, and more) are incomplete or missing. Issues, PRs, and ideas are all appreciated — see [Contributing](#contributing) below.
 
 ---
 
@@ -23,7 +23,9 @@ A local AI virtual-persona audio/video client for Windows. It takes your physica
 | Automatic video latency measurement (wave-to-measure) | ✅ |
 | Bypass test mode (verify A/V sync without a Vidu session) | ✅ |
 | Pitch shifting (CPU, works out of the box) | ✅ |
-| RVC AI voice conversion (GPU, requires a `.pth` model) | ⚠️ Implemented, untested |
+| RVC AI voice conversion (GPU, requires a `.pth` model) | ✅ Implemented (basic test passed) |
+| RVC voice tuning (pitch semitones, loudness matching) | ✅ |
+| RVC model preview (TTS → RVC playback) | ⚠️ Known issue — hangs on "generating" (fix pending) |
 | Installer / auto-start | ⬜ Planned |
 
 ---
@@ -129,7 +131,8 @@ VirtualCamAI/
 │   ├── python/
 │   │   ├── softcam_service.py   # Softcam virtual camera bridge
 │   │   ├── audio_service.py     # Audio capture, delay buffer, voice-conversion queue
-│   │   └── rvc_service.py       # RVC AI voice-conversion inference service
+│   │   ├── rvc_service.py       # RVC AI voice-conversion inference service
+│   │   └── rvc_models.py        # RVC v2 VITS synthesizer (pure PyTorch port)
 │   └── server/
 │       └── server.js      # Vidu API proxy server
 ├── public/                # Frontend pages
@@ -169,6 +172,12 @@ On first load, `hubert_base.pt` is automatically converted to a cached `.safeten
 1. Settings → Audio → Voice Conversion → set mode to **RVC model conversion**
 2. Select a `.pth` model file
 3. Click **Start RVC service** (the first HuBERT load takes about 10 seconds)
+4. Optional RVC controls:
+   - **Pitch** (-12 to +12 semitones) — shifts output pitch (e.g. +12 when converting a male voice with a female model)
+   - **Loudness matching** (`rms_mix_rate`, 0–1, default 0.2) — 0 matches input loudness, 1 keeps model output loudness
+   - **Preview text** — reads custom text with the selected model (TTS → RVC → local playback). ⚠️ Known issue: clicking Preview hangs at "generating" for now
+
+Audio is processed in 0.5 s chunks with overlap crossfade; the chunk pipeline latency is subtracted from the audio delay automatically so A/V sync stays consistent.
 
 ---
 
@@ -186,7 +195,8 @@ Vidu's cloud processing introduces roughly 1–1.5 seconds of video latency; aud
 ## Known Limitations
 
 - Vidu S2 Editing does not support stacking multiple edit scenarios at once (e.g. subject replacement + background replacement)
-- RVC voice conversion is implemented but has not been tested end-to-end; real-world results are unknown
+- RVC voice conversion works in basic real-time testing, but has not been tested broadly across models/devices
+- RVC model preview (TTS → RVC playback) currently hangs at "generating" after clicking Preview — fix pending
 - Windows 10 / 11 x64 only
 
 ---
@@ -198,7 +208,7 @@ This project is still in active, early-stage development, and contributions of a
 - 🐛 **Bug reports** — open an issue with repro steps and your environment (Windows version, GPU, Node/Python versions)
 - 💡 **Feature ideas / discussion** — open an issue before starting large changes, so we can align on approach
 - 🔧 **Pull requests** — especially welcome for:
-  - Testing and fixing the RVC voice conversion pipeline (implemented but untested — see [Known Limitations](#known-limitations))
+  - Testing the RVC voice conversion pipeline across different models, and fixing the RVC model preview issue (see [Known Limitations](#known-limitations))
   - Packaging / installer / auto-start (Phase 5, not started)
   - Cross-device compatibility testing (different cameras, mics, GPUs)
   - Documentation and translations

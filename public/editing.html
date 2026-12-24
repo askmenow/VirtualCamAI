@@ -217,9 +217,20 @@
             </select>
             <button id="rvc-model-refresh" class="setting-btn" style="min-width:unset;padding:0 8px">↺</button>
           </div>
+          <div class="setting-row">
+            <label>音量匹配</label>
+            <input id="rvc-rms-mix" type="range" min="0" max="1" step="0.05" value="0.2" class="setting-slider">
+            <span id="rvc-rms-mix-label" class="setting-value">0.20</span>
+          </div>
           <div class="setting-actions">
             <button id="rvc-start-btn" class="setting-btn setting-btn-primary" disabled>启动 RVC 服务</button>
           </div>
+          <div class="setting-row">
+            <label>试听文本</label>
+            <input id="rvc-preview-text" type="text" class="setting-input" value="你好，这是一段声音模型试听。">
+            <button id="rvc-preview-btn" type="button" class="setting-btn" style="min-width:unset;padding:0 10px" disabled>试听</button>
+          </div>
+          <div id="rvc-preview-status" class="status-line"></div>
           <p class="setting-hint">模型文件（.pth）放入 resources/rvc/models/ 目录。<br>
           首次使用需安装依赖，见该目录 README.md。</p>
         </div>
